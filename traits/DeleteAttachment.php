@@ -45,6 +45,13 @@ trait DeleteAttachment {
             $creds = $this->get_credentials();
             $username = $creds["user"];
 
+            if (!empty($param["remote_user"]) && $param["remote_user"] !== $username) {
+                // uploaded with another account (connected or disconnected meanwhile). Don't delete in the wrong one
+                $this->rcmail->output->command('plugin.nextcloud_delete_result', [
+                    'status' => 'error', 'message' => $this->gettext("account_changed"), 'file' => $param['id']]);
+                return ["status" => false, "abort" => true];
+            }
+
             $path = implode("/", array_map(function ($tok) { return rawurlencode($tok); },
                 explode("/", $param["remote_path"])));
             try {

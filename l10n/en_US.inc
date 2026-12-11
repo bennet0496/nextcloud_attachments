@@ -33,6 +33,7 @@ $labels['remove_from_list'] = 'Ignore and remove from list';
 $labels['remove_from_nextcloud_question'] = 'This is a Nextcloud attachment. Do want to delete it from Nextcloud as well? However, you will still need to remove the attachment from the message text yourself.';
 $labels['remove_from_nextcloud'] = 'Remove from Nextcloud';
 $labels['keep_in_nextcloud'] = 'Keep in Nextcloud, but remove from list';
+$labels['account_changed'] = 'The file was uploaded with another Nextcloud account than the one connected now';
 
 
 
@@ -51,6 +52,9 @@ $labels['connected_as'] = 'Connected as';
 $labels['disconnect'] = 'disconnect';
 $labels['connect'] = 'connect';
 $labels['not_connected'] = 'Not connected';
+$labels['shared_account'] = 'Using the shared account';
+$labels['connect_own_account'] = 'connect your own account';
+$labels['disconnect_use_shared'] = 'disconnect and use the shared account';
 
 $labels['server_default'] = 'Server default: ';
 

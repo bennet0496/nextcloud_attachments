@@ -143,9 +143,14 @@ trait Preferences {
                     ],
                     "connection" => [
                         "title" => htmlentities($this->gettext("status")),
-                        "content" => $login_result["status"] == "ok" ?
-                            htmlentities($this->gettext("connected_as")) . " " . html::quote($username) . ($can_disconnect ? " (<a href=\"#\" onclick=\"rcmail.http_post('plugin.nextcloud_disconnect')\">" . htmlentities($this->gettext("disconnect")) . "</a>)" : "") :
-                            htmlentities($this->gettext("not_connected")) . " (<a href=\"#\" onclick=\"window.rcmail.nextcloud_login_button_click_handler(null, null)\">" . htmlentities($this->gettext("connect")) . "</a>)"
+                        "content" => match (true) {
+                            $login_result["status"] == "ok" && $this->credential_source() == "global" =>
+                                htmlentities($this->gettext("shared_account")) . ($this->user_login_allowed() ? " (<a href=\"#\" onclick=\"window.rcmail.nextcloud_login_button_click_handler(null, null)\">" . htmlentities($this->gettext("connect_own_account")) . "</a>)" : ""),
+                            $login_result["status"] == "ok" =>
+                                htmlentities($this->gettext("connected_as")) . " " . html::quote($username) . ($can_disconnect ? " (<a href=\"#\" onclick=\"rcmail.http_post('plugin.nextcloud_disconnect')\">" . htmlentities($this->gettext($this->has_global_account() ? "disconnect_use_shared" : "disconnect")) . "</a>)" : ""),
+                            default =>
+                                htmlentities($this->gettext("not_connected")) . ($this->user_login_allowed() ? " (<a href=\"#\" onclick=\"window.rcmail.nextcloud_login_button_click_handler(null, null)\">" . htmlentities($this->gettext("connect")) . "</a>)" : "")
+                        }
                     ],
 
 

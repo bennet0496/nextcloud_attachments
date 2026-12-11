@@ -20,9 +20,36 @@ $config["nextcloud_attachment_username"] = "%u";
 // Defaults to false, i.e. try the password
 $config["nextcloud_attachment_dont_try_mail_password"] = false;
 
+// Shared ("global") Nextcloud account for all users
+// Used by every user that hasn't connected their own Nextcloud account,
+// instead of their email login. Use an app password of that account
+// (Personal settings > Security > Devices & sessions).
+// Uploads and share links then belong to this account.
+// Nextcloud allows 20 new share links per account in 10 minutes, for all users
+// together here: raise it with 'ratelimit_overwrite' (see README).
+// Leave empty to disable (default)
+$config["nextcloud_attachment_global_user"] = "";
+$config["nextcloud_attachment_global_password"] = "";
+
+// Folder to upload to in the shared account
+// Same placeholders as nextcloud_attachment_username (%s, %i, %e, %l, %u, %d, %h)
+// and locale-keyed arrays as nextcloud_attachment_folder are supported.
+// Missing folders are created.
+// Defaults to nextcloud_attachment_folder with a sub-folder per user, e.g. "Mail Attachments/%e"
+$config["nextcloud_attachment_global_folder"] = null;
+
+// (Dis)Allow users to connect their own Nextcloud account (login flow)
+// true => users may connect their own account, which then takes precedence
+//         over the shared account and the email login
+// false => users can't connect an own account. Combined with a shared account,
+//          everybody uses the shared account
+// Defaults to true
+$config["nextcloud_attachment_allow_user_login"] = true;
+
 // Name for the sub-folder to upload to
 // Defaults to "Mail Attachments"
-// Can't be sub-folder of sub-folder link folder/sub
+// May be nested like "folder/sub", missing folders are created.
+// Supports the placeholders of nextcloud_attachment_username, e.g. "Mail Attachments/%e"
 //
 // The folder name can also be translated according to the users configured locale
 // by setting the value to a locale-keyed array like

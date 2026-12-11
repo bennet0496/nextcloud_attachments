@@ -33,6 +33,7 @@ $labels['remove_from_list'] = 'Ignorieren und aus Liste entfernen';
 $labels['remove_from_nextcloud_question'] = 'Dies ist ein Nextcloud-Anhang. Wollen Sie diesen in Nextcloud ebenfalls löschen? Sie werden die den Anhang dennoch selbst aus dem Nachrichtentext entfernen müssen';
 $labels['remove_from_nextcloud'] = 'In Nextcloud entfernen';
 $labels['keep_in_nextcloud'] = 'In Nextcloud behalten und aus Liste entfernen';
+$labels['account_changed'] = 'Die Datei wurde mit einem anderen Nextcloud-Konto hochgeladen als dem jetzt verbundenen';
 
 
 
@@ -52,6 +53,9 @@ $labels['connected_as'] = 'Verbunden als';
 $labels['disconnect'] = 'trennen';
 $labels['connect'] = 'verbinden';
 $labels['not_connected'] = 'Nicht verbunden';
+$labels['shared_account'] = 'Gemeinsames Konto wird verwendet';
+$labels['connect_own_account'] = 'eigenes Konto verbinden';
+$labels['disconnect_use_shared'] = 'trennen und gemeinsames Konto verwenden';
 
 $labels['server_default'] = 'Server Standard: ';
 
