@@ -174,13 +174,13 @@ trait UploadFile {
             } catch (GuzzleException $e) {
                 self::log_exception("PUT failed", $e);
                 $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'upload_error', 'message' => $e->getMessage()]);
-                fclose($resource);
+                if (is_resource($resource)) fclose($resource); // Guzzle closes the stream it was given
                 return ["status" => false, "abort" => true];
             }
 
             if ($res->getStatusCode() >= 400){
                 $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'upload_error', 'message' => $res->getReasonPhrase()]);
-                fclose($resource);
+                if (is_resource($resource)) fclose($resource); // Guzzle closes the stream it was given
                 return ["status" => false, "abort" => true];
             }
         } else {
@@ -280,7 +280,10 @@ trait UploadFile {
 
         }
 
-        fclose($resource);
+        // the single PUT hands the stream to Guzzle, which closes it
+        if (is_resource($resource)) {
+            fclose($resource);
+        }
 
 
         //create share link
