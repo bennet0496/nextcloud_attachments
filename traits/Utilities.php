@@ -214,12 +214,24 @@ trait Utilities
      */
     private function resolve_username(string $user = ""): string
     {
+        $username_tmpl = $this->rcmail->config->get(__("username"));
+        $values = $this->user_placeholders($user);
+
+        return str_replace(array_keys($values), $values, $username_tmpl);
+    }
+
+    /**
+     * Values of the user placeholders (%s, %i, %e, %l, %u, %d, %h)
+     *
+     * @param $user string verbatim Roundcube username, defaults to the current user
+     * @return array placeholder => value
+     */
+    private function user_placeholders(string $user = ""): array
+    {
         if (empty($user)) {
             // verbatim roundcube username
             $user = $this->rcmail->user->get_username();
         }
-
-        $username_tmpl = $this->rcmail->config->get(__("username"));
 
         $mail = $this->rcmail->user->get_username("mail");
         $mail_local = $this->rcmail->user->get_username("local");
@@ -227,9 +239,35 @@ trait Utilities
 
         $imap_user = empty($_SESSION['username']) ? $mail_local : @$_SESSION['username'];
 
-        return str_replace(["%s", "%i", "%e", "%l", "%u", "%d", "%h"],
-            [$user, $imap_user, $mail, $mail_local, $mail_local, $mail_domain, $_SESSION['storage_host'] ?? ""],
-            $username_tmpl);
+        return [
+            "%s" => (string)$user,
+            "%i" => (string)$imap_user,
+            "%e" => (string)$mail,
+            "%l" => (string)$mail_local,
+            "%u" => (string)$mail_local,
+            "%d" => (string)$mail_domain,
+            "%h" => (string)($_SESSION['storage_host'] ?? ""),
+        ];
+    }
+
+    /**
+     * Replace user placeholders in a folder path and clean it up
+     *
+     * Placeholder values can't add folder levels or climb up ("/", "\" become "_"),
+     * empty, "." and ".." levels are dropped.
+     *
+     * @param $path string folder path, levels separated by "/"
+     * @return string cleaned folder path, may be empty
+     */
+    private function resolve_folder_path(string $path): string
+    {
+        $values = array_map(fn($v) => str_replace(["/", "\\"], "_", $v), $this->user_placeholders());
+        $path = str_replace(array_keys($values), $values, $path);
+
+        $levels = array_filter(array_map("trim", explode("/", $path)),
+            fn($level) => $level !== "" && $level !== "." && $level !== "..");
+
+        return implode("/", $levels);
     }
 
     /**

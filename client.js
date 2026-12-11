@@ -224,6 +224,8 @@ rcmail.addEventListener("plugin.nextcloud_upload_result", function(event) {
 });
 
 rcmail.nextcloud_login_button_click_handler = function(btn_evt, dialog, files = null, post_args = null, props = null) {
+    //uploads may already work with the shared account. wait for the result of this login
+    rcmail.env.nextcloud_upload_available = false;
     //start login process
     rcmail.http_post("plugin.nextcloud_login");
     if(btn_evt !== null) {

@@ -48,6 +48,11 @@ trait NextcloudLogin {
             return;
         }
 
+        if (!$this->user_login_allowed()) {
+            $this->rcmail->output->command('plugin.nextcloud_login', ['status' => null]);
+            return;
+        }
+
         //start login flow
         try {
             $res = $this->client->post($server . "/index.php/login/v2");
@@ -72,7 +77,7 @@ trait NextcloudLogin {
         }
     }
 
-    private function login_status(): array
+    private function login_status(bool $allow_fallback = true): array
     {
         //Cached Result
         if (!empty($_SESSION['plugins']['nextcloud_attachments']['login']['login_result'])) {
@@ -86,9 +91,11 @@ trait NextcloudLogin {
             return ['status' => null];
         }
 
-        //always prompt for app password, as mail passwords are determined to not work regardless
-        if ($this->rcmail->config->get(__("dont_try_mail_password"), false) && !$this->has_app_password()) {
-            return ['status' => 'login_required'];
+        $source = $this->credential_source();
+
+        //no own app password, no global account, and mail passwords are determined to not work regardless
+        if ($source === null) {
+            return ['status' => $this->user_login_allowed() ? 'login_required' : null];
         }
 
         $creds = $this->get_credentials();
@@ -97,14 +104,32 @@ trait NextcloudLogin {
         try {
             $res = $this->client->request("PROPFIND", $this->dav_files_uri($creds['user']), ['auth' => [$creds["user"], $creds["password"]]]);
             $scode = $res->getStatusCode();
+            if ($source == "global" && ($scode == 401 || $scode == 404)) {
+                //misconfigured global account. let users connect their own account instead, if they may.
+                //the result is cached, so a wrong password doesn't trip Nextcloud's brute-force protection
+                self::log("login of the global account " . $creds["user"] . " failed with " . $scode .
+                    ". check nextcloud_attachment_global_user and nextcloud_attachment_global_password");
+                $result = ['status' => $this->user_login_allowed() ? 'login_required' : null];
+                $_SESSION['plugins']['nextcloud_attachments']['login']['login_result'] = $result;
+                return $result;
+            }
             switch ($scode) {
                 case 401:
                     //we can't use the password. an invalid app password can't be revoked anymore
                     $this->forget_app_password(false);
-                    $_SESSION['plugins']['nextcloud_attachments']['login']['login_result'] = ['status' => 'login_required'];
-                    return ['status' => 'login_required'];
+                    if ($allow_fallback && $source == "user" && $this->has_global_account()) {
+                        //fall back to the global account
+                        return $this->login_status(false);
+                    }
+                    $result = ['status' => $this->user_login_allowed() ? 'login_required' : null];
+                    $_SESSION['plugins']['nextcloud_attachments']['login']['login_result'] = $result;
+                    return $result;
                 case 404:
                     $this->forget_app_password(true);
+                    if ($allow_fallback && $source == "user" && $this->has_global_account()) {
+                        //fall back to the global account
+                        return $this->login_status(false);
+                    }
                     //the username does not exist
                     $_SESSION['plugins']['nextcloud_attachments']['login']['login_result'] = ['status' => 'invalid_user'];
                     return ['status' => 'invalid_user'];
@@ -167,15 +192,59 @@ trait NextcloudLogin {
         }
     }
 
+    /**
+     * Whether users may connect their own Nextcloud account with the login flow
+     */
+    private function user_login_allowed(): bool
+    {
+        return (bool)$this->rcmail->config->get(__("allow_user_login"), true);
+    }
+
+    /**
+     * Whether the user connected their own Nextcloud account (and may use it)
+     */
     private function has_app_password(): bool
     {
+        if (!$this->user_login_allowed()) {
+            return false;
+        }
         $prefs = $this->rcmail->user->get_prefs()["nextcloud_login"] ?? null;
         return !empty($prefs["loginName"]) && !empty($prefs["appPassword"]);
     }
 
     /**
+     * Whether a shared Nextcloud account for all users is configured
+     */
+    private function has_global_account(): bool
+    {
+        return !empty($this->rcmail->config->get(__("global_user")))
+            && !empty($this->rcmail->config->get(__("global_password")));
+    }
+
+    /**
+     * Which login is used for Nextcloud
+     *
+     * @return string|null "user" (own account from the login flow), "global" (shared account),
+     *                     "mail" (Roundcube login) or null if there is no login worth trying
+     */
+    private function credential_source(): ?string
+    {
+        if ($this->has_app_password()) {
+            return "user";
+        }
+        if ($this->has_global_account()) {
+            return "global";
+        }
+        if ($this->rcmail->config->get(__("dont_try_mail_password"), false)) {
+            return null;
+        }
+        return "mail";
+    }
+
+    /**
      * Credentials to use for Nextcloud.
-     * app password from the login flow if present,the Roundcube login otherwise.
+     * app password from the login flow if present, the global account if configured,
+     * the Roundcube login otherwise.
      *
      */
     private function get_credentials(): array
@@ -199,6 +268,13 @@ trait NextcloudLogin {
             return [
                 "user" => $nc_prefs["loginName"],
                 "password" => (string)$password,
+            ];
+        }
+
+        if ($this->has_global_account()) {
+            return [
+                "user" => (string)$this->rcmail->config->get(__("global_user")),
+                "password" => (string)$this->rcmail->config->get(__("global_password")),
             ];
         }
 

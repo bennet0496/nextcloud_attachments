@@ -6,7 +6,9 @@ the configured nextcloud server and linked in the email body. If the user has 2F
 configured in Nextcloud, the plugin will ask to log in to create an app password.
 
 This plugin is meant for environment where users have the same login for 
-email and Nextcloud, e.g. company Installations
+email and Nextcloud, e.g. company Installations. Alternatively, users can connect their own
+Nextcloud account, or all users can share one Nextcloud account
+(see [Shared account](#shared-account)).
 
 ![Screenshots](https://github.com/bennet0496/nextcloud_attachments/assets/4955327/c2852c4e-30ca-444c-bf24-172ecc25d75f)
 
@@ -34,7 +36,8 @@ $config["nextcloud_attachment_username"] = "%u";
 
 // Name for the sub-folder to upload to
 // Defaults to "Mail Attachments"
-// Can't be sub-folder of sub-folder link folder/sub
+// May be nested like "folder/sub", missing folders are created.
+// Supports the placeholders of nextcloud_attachment_username, e.g. "Mail Attachments/%e"
 //
 // The folder name can also be translated according to the users configured locale
 // by setting the value to a locale-keyed array like
@@ -159,6 +162,55 @@ and then as an administrator, under Setting and Security, add your Server's IP t
 
 <img width="500" src="https://github.com/bennet0496/nextcloud_attachments/assets/4955327/044fe17d-d400-42ca-b23f-258d8fdd119d">
 
+### Shared account
+If your users don't have (the same) Nextcloud logins, you can configure one Nextcloud account that all users share.
+The plugin uses the first login available:
+
+1. the user's own Nextcloud account, if they connected it on the settings page (login flow, app password)
+2. the shared account, if configured
+3. the email login, unless `nextcloud_attachment_dont_try_mail_password` is set
+
+```php
+// Shared ("global") Nextcloud account for all users
+// Used by every user that hasn't connected their own Nextcloud account,
+// instead of their email login. Use an app password of that account
+// (Personal settings > Security > Devices & sessions).
+// Uploads and share links then belong to this account.
+// Leave empty to disable (default)
+$config["nextcloud_attachment_global_user"] = "";
+$config["nextcloud_attachment_global_password"] = "";
+
+// Folder to upload to in the shared account
+// Same placeholders as nextcloud_attachment_username (%s, %i, %e, %l, %u, %d, %h)
+// and locale-keyed arrays as nextcloud_attachment_folder are supported.
+// Missing folders are created.
+// Defaults to nextcloud_attachment_folder with a sub-folder per user, e.g. "Mail Attachments/%e"
+$config["nextcloud_attachment_global_folder"] = null;
+
+// (Dis)Allow users to connect their own Nextcloud account (login flow)
+// true => users may connect their own account, which then takes precedence
+//         over the shared account and the email login
+// false => users can't connect an own account. Combined with a shared account,
+//          everybody uses the shared account
+// Defaults to true
+$config["nextcloud_attachment_allow_user_login"] = true;
+```
+
+Keep in mind that files uploaded with the shared account count against its quota, and that the share links belong to
+it: users can't manage or revoke them in their own Nextcloud. Also, the plugin never tries the users' email passwords
+while a shared account is configured, so this also avoids the brute-force problem described above.
+
+Nextcloud limits link creation to 20 shares per account in 10 minutes. With a shared account this limit applies to
+all users together; further uploads fail with "couldn't create a share link" (HTTP 429). Raise it in Nextcloud's
+`config/config.php`, e.g.
+```php
+'ratelimit_overwrite' => [
+    'files_sharing.shareapi.createshare' => [
+        'user' => ['limit' => 1000, 'period' => 600],
+    ],
+],
+```
+
 ### Excluding users
 
 You can also exclude users from being able to interact with the plugin, which can be useful if they either won't
@@ -275,7 +327,7 @@ $config['ldap_public']['public'] = array(
 ## Planned Features
  - [ ] Give the option for (additional) user specific Nextcloud servers
  - [ ] Wrap WebDAV request for easier adaptation to other Servers
- - [ ] Allow to define global user
+ - [x] Allow to define global user
  - [x] Translatable attachment template
  - [ ] Translate to more languages
    - Contribute in [transifex](https://explore.transifex.com/icarus7/nextcloud_attachments/)

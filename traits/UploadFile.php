@@ -56,8 +56,8 @@ trait UploadFile {
 
         $prefs = $this->rcmail->user->get_prefs();
 
-        // we are not logged in, and know mail password won't work, so we are not trying anything
-        if ($this->rcmail->config->get(__("dont_try_mail_password"), false) && !$this->has_app_password()) {
+        // we are not logged in, there is no global account, and we know mail password won't work, so we are not trying anything
+        if ($this->credential_source() === null) {
             return ["status" => false, "abort" => true];
         }
 
@@ -91,19 +91,29 @@ trait UploadFile {
 
         if ($res->getStatusCode() == 404) { //folder does not exist
             //attempt to create the folder
+            $levels = explode("/", $folder);
             if ($this->rcmail->config->get(__("sync_exclude_lst"), false)) {
-                $this->update_exclude($username, $password, $this->dav_files_uri($username), $folder);
+                //excluding the top folder covers everything below it
+                $this->update_exclude($username, $password, $this->dav_files_uri($username), $levels[0]);
             }
 
-            try {
-                $res = $this->client->request("MKCOL", $folder_uri, ['auth' => [$username, $password]]);
-            } catch (GuzzleException $e) {
-                self::log_exception("MKCOL failed", $e);
-                $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'folder_error']);
-                return ["status" => false, "abort" => true, "error" => $e->getMessage()];
-            }
+            //create every level of the path, parents may exist already
+            for ($i = 1; $i <= count($levels); $i++) {
+                $level_uri = $this->dav_files_uri($username) . "/" . implode("/", array_map("rawurlencode", array_slice($levels, 0, $i)));
+                try {
+                    $res = $this->client->request("MKCOL", $level_uri, ['auth' => [$username, $password]]);
+                } catch (GuzzleException $e) {
+                    self::log_exception("MKCOL failed", $e);
+                    $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'folder_error']);
+                    return ["status" => false, "abort" => true, "error" => $e->getMessage()];
+                }
 
-            if ($res->getStatusCode() != 201) { //creation failed
+                // 405: exists already, e.g. a parent, or created by a concurrent upload of a shared account
+                if ($res->getStatusCode() == 201 || $res->getStatusCode() == 405) {
+                    continue;
+                }
+
+                //creation failed
                 $body = $res->getBody()->getContents();
                 try {
                     $xml = new SimpleXMLElement($body);
@@ -119,7 +129,7 @@ trait UploadFile {
                     'result' => json_encode($xml)
                 ]);
 
-                self::log($username . " mkcol failed " . $res->getStatusCode() . PHP_EOL . $res->getBody()->getContents());
+                self::log($username . " mkcol failed " . $res->getStatusCode() . PHP_EOL . $body);
                 return ["status" => false, "abort" => true, "error" => $res->getReasonPhrase()];
             }
         } else if ($res->getStatusCode() >= 400) { //we can't access the folder
@@ -174,13 +184,13 @@ trait UploadFile {
             } catch (GuzzleException $e) {
                 self::log_exception("PUT failed", $e);
                 $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'upload_error', 'message' => $e->getMessage()]);
-                fclose($resource);
+                if (is_resource($resource)) fclose($resource); // Guzzle closes the stream it was given
                 return ["status" => false, "abort" => true];
             }
 
             if ($res->getStatusCode() >= 400){
                 $this->rcmail->output->command('plugin.nextcloud_upload_result', ['status' => 'upload_error', 'message' => $res->getReasonPhrase()]);
-                fclose($resource);
+                if (is_resource($resource)) fclose($resource); // Guzzle closes the stream it was given
                 return ["status" => false, "abort" => true];
             }
         } else {
@@ -280,7 +290,10 @@ trait UploadFile {
 
         }
 
-        fclose($resource);
+        // the single PUT hands the stream to Guzzle, which closes it
+        if (is_resource($resource)) {
+            fclose($resource);
+        }
 
 
         //create share link
@@ -552,6 +565,7 @@ trait UploadFile {
             "target" => "cloud", //cloud attachment meta data
             "uri" => $url . "/download",
             "remote_path" => $folder . "/" . $filename,
+            "remote_user" => $username, //account the file was uploaded with
             "break" => true //no other plugin should process this attachment future
         ];
     }
@@ -579,11 +593,34 @@ trait UploadFile {
     }
 
     /**
-     * @return mixed
+     * Folder to upload to, relative to the Nextcloud account's root
+     *
+     * @return string folder path, levels separated by "/"
      */
-    protected function get_folder(): mixed
+    protected function get_folder(): string
     {
-        $folder = $this->rcmail->config->get(__("folder"), "Mail Attachments");
+        $folder = $this->localized_folder($this->rcmail->config->get(__("folder"), "Mail Attachments"));
+
+        if ($this->credential_source() == "global") {
+            //everybody shares the account, so give every user a sub-folder
+            $global_folder = $this->rcmail->config->get(__("global_folder"));
+            $folder = empty($global_folder) ? $folder . "/%e" : $this->localized_folder($global_folder);
+        }
+
+        $folder = $this->resolve_folder_path($folder);
+
+        //never upload to the root folder
+        return $folder === "" ? "Mail Attachments" : $folder;
+    }
+
+    /**
+     * Pick the folder name for the user's locale from a locale-keyed array
+     *
+     * @param string|array $folder folder name, or ["en_US" => "Mail Attachments", "de_DE" => "E-Mail Anhänge", ...]
+     * @return string folder name
+     */
+    private function localized_folder(string|array $folder): string
+    {
         if (is_array($folder)) {
             $keys = array_map(fn ($k) => strtolower($k), array_keys($folder));
             if (in_array(strtolower($this->rcmail->get_user_language()), $keys)) {
@@ -596,7 +633,7 @@ trait UploadFile {
                 $folder = array_first($folder);
             }
         }
-        return $folder;
+        return (string)$folder;
     }
 
     public function draft_restore($param) {
